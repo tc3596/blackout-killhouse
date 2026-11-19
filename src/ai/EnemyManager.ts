@@ -1234,6 +1234,40 @@ export class EnemyManager {
     };
   }
 
+  /** Returns live active operator positions & aim points for automated gameplay self-testing */
+  public getActiveTargets(): Array<{
+    id: string;
+    name: string;
+    pos: THREE.Vector3;
+    headPos: THREE.Vector3;
+    chestPos: THREE.Vector3;
+    hp: number;
+  }> {
+    const out: Array<{
+      id: string;
+      name: string;
+      pos: THREE.Vector3;
+      headPos: THREE.Vector3;
+      chestPos: THREE.Vector3;
+      hp: number;
+    }> = [];
+    for (let i = 0; i < this.enemies.length; i++) {
+      const op = this.enemies[i];
+      if (op.state === 'DEAD' || op.hp <= 0) continue;
+      const headH = lerp(1.66, 1.18, op.crouchBlend);
+      const chestH = lerp(1.32, 0.94, op.crouchBlend);
+      out.push({
+        id: op.id,
+        name: op.name,
+        pos: op.position.clone(),
+        headPos: new THREE.Vector3(op.position.x, op.baseY + headH, op.position.z),
+        chestPos: new THREE.Vector3(op.position.x, op.baseY + chestH, op.position.z),
+        hp: op.hp,
+      });
+    }
+    return out;
+  }
+
   public reset(): void {
     this.qaMode = false;
     this.clearAllEnemies();

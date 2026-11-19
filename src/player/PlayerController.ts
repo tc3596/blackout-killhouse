@@ -454,6 +454,76 @@ export class PlayerController {
     return this.locked;
   }
 
+  /** Enables simulated lock for automated live-physics showcase/self-testing without OS Pointer Lock */
+  public setSimulatedLock(active: boolean): void {
+    this.locked = active;
+    if (!active) {
+      this.clearInputState();
+    }
+  }
+
+  /** Injects virtual keyboard events through the exact same input paths as real user keys */
+  public setVirtualKey(code: string, down: boolean): void {
+    if (down) {
+      const wasHeld = this.heldKeys.has(code);
+      this.heldKeys.add(code);
+      if (!wasHeld && this.isAlive && !this.overrideActive) {
+        if (code === 'Space') {
+          this.jumpBufferTimer = JUMP_BUFFER_TIME;
+        } else if (code === 'KeyC') {
+          this.onCrouchKeyPressed(true);
+        } else if (code === 'ControlLeft' || code === 'ControlRight') {
+          this.crouchHeld = true;
+          this.onCrouchKeyPressed(false);
+        }
+      }
+    } else {
+      this.heldKeys.delete(code);
+      if (code === 'ControlLeft' || code === 'ControlRight') {
+        this.crouchHeld = false;
+      }
+    }
+  }
+
+  /** Smoothly steers yaw/pitch toward a world-space point using realistic turn speed */
+  public steerLookToward(
+    worldTarget: THREE.Vector3,
+    maxTurnRadPerSec: number,
+    dt: number,
+  ): { lookDeltaX: number; lookDeltaY: number } {
+    const dx = worldTarget.x - this.eyePosition.x;
+    const dy = worldTarget.y - this.eyePosition.y;
+    const dz = worldTarget.z - this.eyePosition.z;
+    const horiz = Math.max(0.001, Math.hypot(dx, dz));
+    const desiredYaw = Math.atan2(-dx, -dz);
+    const desiredPitch = THREE.MathUtils.clamp(
+      Math.atan2(dy, horiz),
+      -MAX_PITCH_RAD,
+      MAX_PITCH_RAD,
+    );
+
+    let yawDiff = desiredYaw - this.yaw;
+    while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+    while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+    const pitchDiff = desiredPitch - this.pitch;
+
+    const maxStep = Math.max(0.001, maxTurnRadPerSec * dt);
+    const yawStep = THREE.MathUtils.clamp(yawDiff * Math.min(1, dt * 8.5), -maxStep, maxStep);
+    const pitchStep = THREE.MathUtils.clamp(pitchDiff * Math.min(1, dt * 8.5), -maxStep, maxStep);
+
+    this.yaw += yawStep;
+    this.pitch = THREE.MathUtils.clamp(this.pitch + pitchStep, -MAX_PITCH_RAD, MAX_PITCH_RAD);
+    return { lookDeltaX: -yawStep, lookDeltaY: -pitchStep };
+  }
+
+  /** Prevents showcase death during automated full-feature test while preserving damage & regen feel */
+  public clampMinHealth(minHp: number): void {
+    if (this.health < minHp) {
+      this.health = minHp;
+      this.isAlive = true;
+    }
+  }
+
   public onLockChange(cb: (locked: boolean) => void): void {
     if (!this.lockChangeCallbacks.includes(cb)) {
       this.lockChangeCallbacks.push(cb);

@@ -18,6 +18,7 @@ export class SpatialAudioEngine implements AudioEngine {
 
   // Master signal chain
   private masterGain: GainNode | null = null;
+  private mediaDest: MediaStreamAudioDestinationNode | null = null;
   private muffleFilter: BiquadFilterNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private dryBus: GainNode | null = null;
@@ -121,6 +122,10 @@ export class SpatialAudioEngine implements AudioEngine {
       ambientGain.connect(muffleFilter);
       muffleFilter.connect(masterGain);
       masterGain.connect(ctx.destination);
+      if (typeof ctx.createMediaStreamDestination === 'function') {
+        this.mediaDest = ctx.createMediaStreamDestination();
+        masterGain.connect(this.mediaDest);
+      }
 
       this.compressor = compressor;
       this.muffleFilter = muffleFilter;
@@ -186,6 +191,10 @@ export class SpatialAudioEngine implements AudioEngine {
 
   public isMuted(): boolean {
     return this.muted;
+  }
+
+  public getAudioStream(): MediaStream | null {
+    return this.mediaDest ? this.mediaDest.stream : null;
   }
 
   public updateListener(

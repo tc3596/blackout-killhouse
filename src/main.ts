@@ -14,6 +14,7 @@ import { BallisticsVFX } from './weapons/BallisticsVFX';
 import { EnemyManager } from './ai/EnemyManager';
 import { SpatialAudioEngine } from './audio/SpatialAudio';
 import { TacticalHUD } from './ui/TacticalHUD';
+import { ShowcaseRecorder } from './demo/ShowcaseRecorder';
 
 export type QAShotName =
   | 'live'
@@ -56,6 +57,8 @@ class BlackoutKillhouseGame {
   private readonly enemies: EnemyManager;
   private readonly audio: SpatialAudioEngine;
   private readonly hud: TacticalHUD;
+  private showcase: ShowcaseRecorder | null = null;
+  private showcaseStartBtn: HTMLButtonElement | null = null;
 
   private readonly raycaster = new THREE.Raycaster();
   private readonly tmpVecA = new THREE.Vector3();
@@ -137,7 +140,9 @@ class BlackoutKillhouseGame {
 
     const params = new URLSearchParams(window.location.search);
     const initialQa = params.get('qa') as QAShotName | null;
-    if (initialQa && initialQa !== 'live') {
+    if (params.get('showcase') === '1') {
+      this.setupShowcaseTrigger();
+    } else if (initialQa && initialQa !== 'live') {
       this.applyQAShot(initialQa);
     }
 
@@ -200,6 +205,48 @@ class BlackoutKillhouseGame {
         this.hud.setMuted(nextMuted);
       }
     });
+  }
+
+  private setupShowcaseTrigger(): void {
+    this.hud.setOverlayState('start');
+    const btn = document.createElement('button');
+    btn.id = 'start-showcase-btn';
+    btn.textContent = 'START LIVE SELF-TEST & RECORD VIDEO';
+    Object.assign(btn.style, {
+      position: 'fixed',
+      bottom: '28px',
+      left: '50%',
+      transform: 'translateX(-50%)',
+      zIndex: '99999',
+      padding: '14px 28px',
+      background: 'rgba(18, 124, 198, 0.94)',
+      color: '#ffffff',
+      border: '1px solid #7cd2ff',
+      fontFamily: 'monospace',
+      fontSize: '13px',
+      fontWeight: '700',
+      letterSpacing: '0.14em',
+      cursor: 'pointer',
+    });
+    btn.addEventListener('click', () => {
+      btn.remove();
+      this.showcaseStartBtn = null;
+      this.startLiveShowcaseRecording();
+    });
+    document.body.appendChild(btn);
+    this.showcaseStartBtn = btn;
+  }
+
+  private startLiveShowcaseRecording(): void {
+    this.audio.init();
+    this.audio.resume();
+    this.restartMatch();
+    this.player.setSimulatedLock(true);
+    this.hud.setQAVisibility(true);
+    this.hud.setOverlayState('playing');
+    this.showcase = new ShowcaseRecorder(this.container, this.renderer.domElement);
+    this.showcase.recordBanner('WAVE 01', 'ELIMINATE ALL HOSTILES', 2.8);
+    this.showcase.start(this.audio);
   }
 
   private restartMatch(): void {
@@ -610,6 +657,7 @@ class BlackoutKillhouseGame {
         this.audio.playHitmarker(isHead, res.killed);
         this.audio.playImpact('flesh', closestEnemy.point);
         this.hud.showHitmarker(isHead, res.killed);
+        this.showcase?.recordHit(isHead, res.killed);
 
         if (res.killed) {
           this.stats.kills += 1;
@@ -618,14 +666,17 @@ class BlackoutKillhouseGame {
           const pts = isHead ? 150 : 100;
           this.stats.score += pts;
           this.hud.pushScorePopup(pts, isHead ? 'HEADSHOT' : 'ELIMINATION', isHead);
-          this.hud.pushKillFeed({
+          this.showcase?.recordScorePopup(pts, isHead ? 'HEADSHOT' : 'ELIMINATION', isHead);
+          const feedEntry = {
             id: this.killFeedCounter++,
             killer: 'YOU',
             victim: res.enemyName,
             weapon: this.weapons.getHUDState().name,
             headshot: isHead,
             timestamp: performance.now(),
-          });
+          };
+          this.hud.pushKillFeed(feedEntry);
+          this.showcase?.recordKillFeed(feedEntry);
         }
 
         hitResult = {
@@ -686,6 +737,25 @@ class BlackoutKillhouseGame {
     const weaponHudBefore = this.weapons.getHUDState();
     const isADS = weaponHudBefore.adsFactor > 0.35;
 
+    // 0. If live showcase self-test is active, drive authentic inputs through PlayerController & WeaponSystem
+    let showcaseLook = { lookDeltaX: 0, lookDeltaY: 0 };
+    if (this.showcase && this.showcase.isActive()) {
+      showcaseLook = this.showcase.stepDirector(
+        dt,
+        this.player,
+        this.weapons,
+        this.enemies,
+        this.map.shootableMeshes,
+        {
+          setTriggerDown: (d) => this.weapons.setTriggerDown(d),
+          setADS: (a) => this.weapons.setADS(a),
+          triggerReload: () => this.weapons.triggerReload(),
+          switchWeapon: (id) => this.weapons.switchWeapon(id),
+          toggleFireMode: () => this.weapons.toggleFireMode(),
+        },
+      );
+    }
+
     // 1. Update player controller (respects QA pose override internally)
     const { lookDeltaX, lookDeltaY } = this.player.update(
       dt,
@@ -709,9 +779,13 @@ class BlackoutKillhouseGame {
 
     // 3. Update weapons & resolve shots
     if (this.qaShot === 'live') {
-      this.weapons.addLookDelta(lookDeltaX, lookDeltaY);
+      this.weapons.addLookDelta(
+        lookDeltaX + showcaseLook.lookDeltaX,
+        lookDeltaY + showcaseLook.lookDeltaY,
+      );
       const shot = this.weapons.update(dt, snap, this.audio);
       if (shot) {
+        this.showcase?.recordShot(shot.weaponId);
         this.resolvePlayerShot(shot);
       }
     } else if (this.qaShot === 'combat') {
@@ -742,7 +816,9 @@ class BlackoutKillhouseGame {
       const nowMs = performance.now();
       for (const ev of enemyEvents) {
         this.audio.playGunshot('m4a1', ev.muzzlePos, false);
-        this.hud.pushRadarPing({ x: ev.muzzlePos.x, z: ev.muzzlePos.z, timestamp: nowMs });
+        const ping = { x: ev.muzzlePos.x, z: ev.muzzlePos.z, timestamp: nowMs };
+        this.hud.pushRadarPing(ping);
+        this.showcase?.recordRadarPing(ping);
         if (ev.hitPlayer) {
           this.player.applyDamage(ev.damage, ev.muzzlePos, this.audio);
           this.postState.chromaticPulse = Math.min(1, this.postState.chromaticPulse + 0.55);
@@ -839,6 +915,10 @@ class BlackoutKillhouseGame {
 
     this.post.render(this.postState, this.elapsed);
 
+    if (this.showcase && this.showcase.isActive()) {
+      this.showcase.captureFrame(snap, weaponHud, this.stats);
+    }
+
     if (window.__QA_METRICS__) {
       window.__QA_METRICS__.fps = this.stats.fps;
       window.__QA_METRICS__.drawCalls = this.renderer.info.render.calls;
@@ -851,6 +931,8 @@ class BlackoutKillhouseGame {
 
   public dispose(): void {
     cancelAnimationFrame(this.rafId);
+    this.showcase?.stop();
+    this.showcaseStartBtn?.remove();
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('mousedown', this.onMouseDown);
