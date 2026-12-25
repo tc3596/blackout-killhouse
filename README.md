@@ -1,6 +1,8 @@
 # BLACKOUT // KILLHOUSE
 
-**[在线试玩 · Play](https://tc3596.github.io/blackout-killhouse/)** · **[自动演示与录屏 · 34 秒](https://tc3596.github.io/blackout-killhouse/?showcase=1)** · [English quick start](#english-quick-start)
+**简体中文** | [English](README.en.md)
+
+**[在线试玩](https://tc3596.github.io/blackout-killhouse/)** · **[自动演示与录屏 · 34 秒](https://tc3596.github.io/blackout-killhouse/?showcase=1)**
 
 一款在浏览器里玩的单人第一人称射击游戏原型。你带着 M4A1 步枪和 M19 手枪进入雨夜训练场，在集装箱和沙袋之间迎战 AI 敌人。地图固定，波次没有上限，目标是尽量活得更久、拿到更高分。
 
@@ -69,17 +71,3 @@ npm run dev
 | 敌人生成、掩体选择和交战逻辑 | [EnemyManager](src/ai/EnemyManager.ts) |
 | 空间音效、雷达和界面 | [SpatialAudio](src/audio/SpatialAudio.ts) · [TacticalHUD](src/ui/TacticalHUD.ts) |
 | 自动操作、功能自测和视频录制 | [ShowcaseRecorder](src/demo/ShowcaseRecorder.ts) |
-
-## English quick start
-
-This single-player Three.js shooter generates its models, textures and sounds in code. Survive successive waves of AI opponents on a single map. Each cleared wave refills both weapons. Take cover for 4.5 seconds without taking damage to start healing.
-
-[Play in a desktop browser](https://tc3596.github.io/blackout-killhouse/) with WebGL 2, a mouse and a keyboard. Click **DEPLOY TO KILLHOUSE** and allow pointer lock.
-
-- **Move** with WASD, sprint with Shift, lean with Q/E and jump or vault with Space. Press C or hold Ctrl to crouch. Use either while sprinting to slide.
-- **Fire** with the left mouse button. Hold the right button to aim and Shift to steady your aim. Reload with R, switch weapons with 1/2 or the wheel and toggle the M4A1 fire mode with B.
-- **Mute** with M. Press Esc to pause and release the cursor.
-
-For a hands-free demo, [open showcase mode](https://tc3596.github.io/blackout-killhouse/?showcase=1) and click **START LIVE SELF-TEST & RECORD VIDEO**. After about 34 seconds, the browser will attempt to download a WebM recording with game audio.
-
-To run locally, clone the repository, then run `npm ci` and `npm run dev` in its root directory. Open <http://127.0.0.1:5173/>. Run `npm run build` to generate the static site in `dist/`.
